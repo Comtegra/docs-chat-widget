@@ -44,6 +44,8 @@ test("nieudane pobranie nie rzuca, zgłasza się subskrybentom i daje się ponow
   assert.deepEqual(loader.getState(), { module: null, loading: false, failures: 1 });
   assert.equal(isPending(loader.getState()), false);
   assert.equal(seen.at(-1), loader.getState());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls.length, 1, "nieudane pobranie nie ponawia się samo");
 
   const second = loader.load();
   assert.equal(loader.getState().failures, 1, "podczas ponowienia nadal wiadomo, że kodu nie ma");

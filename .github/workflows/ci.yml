@@ -86,4 +86,6 @@ jobs:
           grep -q "docs-chat-panel" fixtures/site/build/index.html
       # odpowiedź z blokiem kodu w Chrome z obrazu ubuntu-latest, na zbudowanej stronie
       - name: Browser test
+        env:
+          FIXTURE_FASTER: ${{ matrix.faster }}
         run: npm run test:browser:built --workspace fixtures/site
