@@ -116,6 +116,19 @@
 /* blok kodu: @theme/CodeBlock (Prism, kopiuj, zawijanie) w karcie z etykietą „propozycja startowa" */
 .codeCard { margin: 0.5rem 0 0.85rem; }
 .codeCard > div { margin-bottom: 0; }
+/* prosty blok (panel poza układem strony, bez motywu kodu). `pre` przez zmienne Infimy, nie selektorem:
+   przy future.v4 reguły Infimy mają podbitą specyficzność i wygrywają z klasą modułu */
+.plainCode {
+  --ifm-pre-background: transparent;
+  --ifm-pre-color: var(--ai-ink);
+  --ifm-pre-padding: 0.25rem 1rem 0.75rem;
+  --ifm-spacing-vertical: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ai-line);
+  background: var(--ai-code-bg);
+}
+.plainCode button { align-self: flex-end; }
 /* przyciski bloku (Kopiuj, Zawijaj) widoczne w spoczynku — w wąskim panelu (i na dotyku, gdzie nie
    ma hover) mają być odkrywalne jak pasek bloku w cgc-web; motyw pokazuje je tylko po najechaniu.
    Selektory z klas globalnych motywu (theme-code-block, clean-btn), nie z hashowanych modułów. */
