@@ -12,6 +12,7 @@ import remarkGfm from "remark-gfm";
 
 import styles from "./styles.module.css";
 import CodeBlock from "./CodeBlock";
+import { splitBlocks } from "../lib/markdownBlocks.mjs";
 import { annotateCitations, citationNumberFromHref, sanitizeMarkdownHref, sourceCardId } from "@comtegra/docs-chat-client";
 import { CopyIcon, CheckIcon, RetryIcon, ThumbUpIcon, ThumbDownIcon } from "../icons";
 
@@ -94,10 +95,20 @@ export function buildMarkdownComponents({ turnId, sources, copy, settled = true,
   };
 }
 
+// memo: w strumieniu zmienia się tekst tylko ostatniego bloku, więc tylko on jest parsowany od nowa
+const MarkdownBlock = React.memo(function MarkdownBlock({ text, components, remarkRehypeOptions }) {
+  return (
+    <Markdown remarkPlugins={MARKDOWN_PLUGINS} remarkRehypeOptions={remarkRehypeOptions} components={components} urlTransform={sanitizeMarkdownHref}>
+      {text}
+    </Markdown>
+  );
+});
+
 /**
- * @param {{ content: string, streaming?: boolean, components: any, turnId: string }} props
+ * @param {{ content: string, streaming?: boolean, components: any, liveComponents?: any, turnId: string }} props
+ *   liveComponents — dla ostatniego bloku, dopóki rośnie (`settled: false`)
  */
-export function MarkdownAnswer({ content, streaming = false, components, turnId }) {
+export const MarkdownAnswer = React.memo(function MarkdownAnswer({ content, streaming = false, components, liveComponents = components, turnId }) {
   // przypisy GFM: unikalne id per tura (domyślne `user-content-fn-1` powtarzałoby się w wątku)
   const remarkRehypeOptions = useMemo(() => ({ clobberPrefix: `${turnId}-` }), [turnId]);
   if (!content || !content.trim()) {
@@ -105,12 +116,19 @@ export function MarkdownAnswer({ content, streaming = false, components, turnId 
   }
   return (
     <div className={`${styles.answer} ${streaming ? styles.streaming : ""}`}>
-      <Markdown remarkPlugins={MARKDOWN_PLUGINS} remarkRehypeOptions={remarkRehypeOptions} components={components} urlTransform={sanitizeMarkdownHref}>
-        {content}
-      </Markdown>
+      {splitBlocks(content).map((text, index, blocks) => (
+        <React.Fragment key={index}>
+          {index > 0 && "\n"}
+          <MarkdownBlock
+            text={text}
+            components={index === blocks.length - 1 ? liveComponents : components}
+            remarkRehypeOptions={remarkRehypeOptions}
+          />
+        </React.Fragment>
+      ))}
     </div>
   );
-}
+});
 
 // notice z reducera (kontrakt §4.2) → tekst dla użytkownika (no_context zależy od zakresu)
 export function errorMessageFor(copy, notice, scope = "all") {
@@ -148,15 +166,17 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
   const isAwaiting = isRunning && isLast && !hasReasoning && !turn.answer && !errorMessage;
   const sources = turn.sources || [];
 
-  // `settled` (tura zakończona) → CodeBlock montuje blok motywu na nowo, żeby jego przycisk zawijania
-  // zmierzył pełną szerokość kodu (motyw mierzy tylko przy montażu i resize okna)
-  const components = useMemo(
-    () => buildMarkdownComponents({ turnId, sources, copy, settled: !isRunning, externalLinks }),
-    [turnId, sources, copy, isRunning, externalLinks]
+  // `settled` (blok już nie rośnie) → CodeBlock montuje blok motywu na nowo, żeby jego przycisk zawijania
+  // zmierzył pełną szerokość kodu (motyw mierzy tylko przy montażu i resize okna); w strumieniu rośnie
+  // tylko ostatni blok odpowiedzi, więc wcześniejsze są gotowe od razu, a koniec tury ich nie rusza
+  const [components, liveComponents] = useMemo(
+    () => [true, false].map((settled) => buildMarkdownComponents({ turnId, sources, copy, settled, externalLinks })),
+    [turnId, sources, copy, externalLinks]
   );
   // useDeferredValue: przy szybkim strumieniu React może pominąć pośrednie renderowania markdownu
   const answer = useDeferredValue(turn.answer);
   const rendered = useMemo(() => annotateCitations(answer, sources.length), [answer, sources.length]);
+  const isGrowing = isRunning || answer !== turn.answer; // odroczony tekst może dojść już po końcu tury
 
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef(null);
@@ -188,7 +208,7 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
           <span />
         </span>
       )}
-      {answer && <MarkdownAnswer content={rendered} streaming={isRunning && isLast} components={components} turnId={turnId} />}
+      {answer && <MarkdownAnswer content={rendered} streaming={isRunning && isLast} components={components} liveComponents={isGrowing ? liveComponents : components} turnId={turnId} />}
       {turn.status === "stopped" && !turn.notice && <span className={styles.stoppedTag}>{copy.stopped}</span>}
       {errorMessage && (
         <div className={styles.error} role="alert">
