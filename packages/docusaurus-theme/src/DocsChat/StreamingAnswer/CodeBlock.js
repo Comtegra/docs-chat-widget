@@ -9,10 +9,11 @@
 // się, gdy kod nie mieści się na szerokość — ale motyw mierzy to TYLKO przy montażu bloku i resize
 // okna (useCodeWordWrap). W strumieniu blok montuje się przy pierwszych znakach fence'a (krótki, „mieści
 // się") i rośnie bez ponownego pomiaru; szerokość panelu zmienia się bez resize okna (szuflada ↔
-// pełny ekran). Dlatego blok motywu dostaje `key` = (tura zakończona, szerokość karty): przy zmianie
-// montuje się na nowo i mierzy poprawnie (React: reset stanu przez key). Koszt: jedno ponowne
-// podświetlenie na blok przy zakończeniu tury / zmianie szerokości; włączone zawijanie resetuje się
-// wtedy do stanu domyślnego (świadomie — prościej niż własny przycisk dublujący motyw).
+// pełny ekran). Dlatego blok motywu dostaje `key` = (kod już nie rośnie, szerokość karty): przy zmianie
+// montuje się na nowo i mierzy poprawnie (React: reset stanu przez key). Kod przestaje rosnąć, gdy zacznie
+// się za nim następny blok odpowiedzi, a w ostatnim bloku odpowiedzi dopiero z końcem tury. Koszt: jedno
+// ponowne podświetlenie w tej chwili i przy zmianie szerokości; włączone zawijanie resetuje się wtedy
+// do stanu domyślnego (świadomie — prościej niż własny przycisk dublujący motyw).
 import React, { useLayoutEffect, useRef, useState } from "react";
 import ThemeCodeBlock from "@theme/CodeBlock";
 import styles from "./styles.module.css";
@@ -51,7 +52,7 @@ function useWidthEpoch(ref) {
 
 /**
  * @param {{ children: React.ReactNode, proposalLabel: string, settled?: boolean }} props
- *   settled — tura zakończona (treść bloku już nie rośnie)
+ *   settled — treść bloku już nie rośnie (stoi za nim następny blok odpowiedzi albo tura się skończyła)
  */
 export default function CodeBlock({ children, proposalLabel, settled = true }) {
   const child = React.Children.toArray(children)[0];
