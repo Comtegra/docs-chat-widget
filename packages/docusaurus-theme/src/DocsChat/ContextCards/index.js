@@ -13,7 +13,7 @@ import { sanitizeMarkdownHref, sourceCardId } from "@comtegra/docs-chat-client";
 /**
  * @param {{ turnId: string, label: string, sources: Array<{ title: string, route?: string|null, url?: string|null, snippet?: string }> }} props
  */
-export default function ContextCards({ turnId, label, sources }) {
+function ContextCards({ turnId, label, sources }) {
   if (!sources || sources.length === 0) {
     return null;
   }
@@ -56,3 +56,6 @@ export default function ContextCards({ turnId, label, sources }) {
     </div>
   );
 }
+
+// memo: ramki odpowiedzi nie renderują od nowa śladów i kart starszych tur
+export default React.memo(ContextCards);

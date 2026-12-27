@@ -23,7 +23,7 @@ const STEP_LABEL_KEYS = { retrieve: "stepRetrieve", answer: "stepAnswer" };
  *   copy: Record<string, any>,
  * }} props
  */
-export default function ThinkingTrace({ steps, reasoning, status, isThinking, durationMs, locale, copy }) {
+function ThinkingTrace({ steps, reasoning, status, isThinking, durationMs, locale, copy }) {
   const [manual, setManual] = useState(null);
   const bodyId = useId();
   const { selectMessage } = usePluralForm();
@@ -101,3 +101,6 @@ export default function ThinkingTrace({ steps, reasoning, status, isThinking, du
     </div>
   );
 }
+
+// memo: ramki odpowiedzi nie renderują od nowa śladów i kart starszych tur
+export default React.memo(ThinkingTrace);
