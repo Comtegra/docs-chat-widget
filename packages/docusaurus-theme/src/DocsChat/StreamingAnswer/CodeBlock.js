@@ -15,7 +15,7 @@
 // ponowne podświetlenie w tej chwili i przy zmianie szerokości; włączone zawijanie resetuje się wtedy
 // do stanu domyślnego (świadomie — prościej niż własny przycisk dublujący motyw).
 import React, { useLayoutEffect, useRef, useState } from "react";
-import ThemeCodeBlock from "@theme/CodeBlock";
+import ThemeCodeBlock from "./ThemeOrPlainCodeBlock";
 import styles from "./styles.module.css";
 import { languageFromClassName, isCommandProposal } from "../lib/codeLanguage.mjs";
 
