@@ -45,10 +45,9 @@ export function createLazyModule(importModule, timeoutMs) {
       update({ loading: true });
       let timer;
       try {
-        const imported = importModule();
-        imported.then((module) => update({ module }), () => {});
         await Promise.race([
-          imported,
+          // moduł wchodzi przy samym imporcie, więc także wtedy, gdy wyścig przegrał z limitem czasu
+          importModule().then((module) => update({ module })),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error(`no response in ${timeoutMs} ms`)), timeoutMs);
           }),
