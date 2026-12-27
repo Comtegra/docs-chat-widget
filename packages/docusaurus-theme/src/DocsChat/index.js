@@ -234,66 +234,70 @@ export default function DocsChat({ options, permalink }) {
           <div className={styles.chatBody} ref={bodyRef} onScroll={onScroll} onClick={handleBodyClick}>
             {/* role="log" + aria-busy: AT czeka z ogłoszeniem do końca strumienia (kontrakt §4.3);
                 etykieta fazy w osobnym role="status" wyżej */}
-            {/* key: przywrócona rozmowa montuje się razem z regionem, więc czytnik jej nie odczytuje (jak bez czekania) */}
-            <div ref={threadRef} key={holdThread ? "hold" : "thread"} className={styles.thread} role="log" aria-live="polite" aria-busy={busy} aria-label={copy.title}>
+            {/* komunikat o API stoi poza elementem z `key`: nowy montaż ogłosiłby go drugi raz. Zewnętrzny
+                .thread daje mu ten sam odstęp i szerokość, a useFollowBottom widzi w nim całą wysokość */}
+            <div ref={threadRef} className={styles.thread}>
               {backendStatus === "unreachable" && (
                 <div className={`${styles.message} ${styles.assistantMessage}`} role="alert">
                   <p>{copy.unreachable.replace("{host}", options.apiBaseUrl)}</p>
                 </div>
               )}
-              {!hasConversation && <EmptyState copy={copy} onAsk={(example) => ask(effectiveScope, example)} />}
+              {/* key: przywrócona rozmowa montuje się razem z regionem, więc czytnik jej nie odczytuje (jak bez czekania) */}
+              <div key={holdThread ? "hold" : "thread"} className={styles.thread} role="log" aria-live="polite" aria-busy={busy} aria-label={copy.title}>
+                {!hasConversation && <EmptyState copy={copy} onAsk={(example) => ask(effectiveScope, example)} />}
 
-              {holdThread && <AnswerDots />}
-              {!holdThread && turns.map((entry) => {
-                const isLast = entry.id === lastTurnId;
-                const { turn } = entry;
-                const hasReasoning = Boolean(turn.reasoning && turn.reasoning.trim());
-                // model myśli: reasoning płynie, odpowiedź jeszcze nie zaczęła
-                const isThinking = loading && isLast && hasReasoning && !turn.answer;
-                return (
-                  <React.Fragment key={entry.id}>
-                    <div className={`${styles.message} ${styles.userMessage}`}>
-                      <p>{entry.prompt}</p>
-                    </div>
-                    <div className={`${styles.message} ${styles.assistantMessage}`}>
-                      {ThinkingTrace && <ThinkingTrace
-                        steps={turn.steps}
-                        reasoning={turn.reasoning}
-                        status={turn.status}
-                        isThinking={isThinking}
-                        durationMs={turnDurationMs(entry)}
-                        locale={locale}
-                        copy={copy}
-                      />}
-                      {/* karty źródeł PRZED odpowiedzią (retrieval → odpowiedź) — jak w cgc-web */}
-                      {ContextCards && <ContextCards turnId={entry.id} label={copy.sources} sources={turn.sources} />}
-                      <StreamingAnswer
-                        externalLinks={options.externalLinks}
-                        turnId={entry.id}
-                        turn={turn}
-                        prompt={entry.prompt}
-                        scope={entry.scope}
-                        isLast={isLast}
-                        loading={loading}
-                        copy={copy}
-                        feedback={turn.traceId ? feedbackByTrace[turn.traceId] : undefined}
-                        onFeedback={sendFeedback}
-                        onRetry={retryTurn}
-                        parts={parts}
-                      />
-                    </div>
-                  </React.Fragment>
-                );
-              })}
-              {!parts.module && parts.failures > 0 && turns.some(({ turn }) => turn.answer) && (
-                <div className={answerStyles.error} role="alert">
-                  {/* key: kolejna nieudana próba ogłasza się od nowa, a przycisk zachowuje fokus */}
-                  <p key={parts.failures}>{copy.partsFailed}</p>
-                  <button type="button" onClick={retryParts} aria-disabled={parts.loading || undefined}>
-                    {copy.partsRetry}
-                  </button>
-                </div>
-              )}
+                {holdThread && <AnswerDots />}
+                {!holdThread && turns.map((entry) => {
+                  const isLast = entry.id === lastTurnId;
+                  const { turn } = entry;
+                  const hasReasoning = Boolean(turn.reasoning && turn.reasoning.trim());
+                  // model myśli: reasoning płynie, odpowiedź jeszcze nie zaczęła
+                  const isThinking = loading && isLast && hasReasoning && !turn.answer;
+                  return (
+                    <React.Fragment key={entry.id}>
+                      <div className={`${styles.message} ${styles.userMessage}`}>
+                        <p>{entry.prompt}</p>
+                      </div>
+                      <div className={`${styles.message} ${styles.assistantMessage}`}>
+                        {ThinkingTrace && <ThinkingTrace
+                          steps={turn.steps}
+                          reasoning={turn.reasoning}
+                          status={turn.status}
+                          isThinking={isThinking}
+                          durationMs={turnDurationMs(entry)}
+                          locale={locale}
+                          copy={copy}
+                        />}
+                        {/* karty źródeł PRZED odpowiedzią (retrieval → odpowiedź) — jak w cgc-web */}
+                        {ContextCards && <ContextCards turnId={entry.id} label={copy.sources} sources={turn.sources} />}
+                        <StreamingAnswer
+                          externalLinks={options.externalLinks}
+                          turnId={entry.id}
+                          turn={turn}
+                          prompt={entry.prompt}
+                          scope={entry.scope}
+                          isLast={isLast}
+                          loading={loading}
+                          copy={copy}
+                          feedback={turn.traceId ? feedbackByTrace[turn.traceId] : undefined}
+                          onFeedback={sendFeedback}
+                          onRetry={retryTurn}
+                          parts={parts}
+                        />
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+                {!parts.module && parts.failures > 0 && turns.some(({ turn }) => turn.answer) && (
+                  <div className={answerStyles.error} role="alert">
+                    {/* key: kolejna nieudana próba ogłasza się od nowa, a przycisk zachowuje fokus */}
+                    <p key={parts.failures}>{copy.partsFailed}</p>
+                    <button type="button" onClick={retryParts} aria-disabled={parts.loading || undefined}>
+                      {copy.partsRetry}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
