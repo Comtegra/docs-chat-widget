@@ -5,21 +5,16 @@
 // jak w strumieniu.
 /**
  * @typedef {{ type: string, content?: string, [key: string]: unknown }} FrameEvent
- * @param {{
- *   windowMs: number,
- *   onEvent: (event: FrameEvent) => void,
- *   setTimeoutImpl?: typeof setTimeout,
- *   clearTimeoutImpl?: typeof clearTimeout,
- * }} options
+ * @param {{ windowMs: number, onEvent: (event: FrameEvent) => void }} options
  */
-export function createFrameBuffer({ windowMs, onEvent, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
+export function createFrameBuffer({ windowMs, onEvent }) {
   /** @type {FrameEvent|null} */
   let pending = null;
   /** @type {ReturnType<typeof setTimeout>|null} */
   let timer = null; // okno po ostatnim wysłaniu tekstu
   /** oddaje zebrany tekst bez wysyłania i gasi timer (odmontowanie) */
   const take = () => {
-    if (timer) clearTimeoutImpl(timer);
+    if (timer) clearTimeout(timer);
     timer = null;
     const event = pending;
     pending = null;
@@ -32,7 +27,7 @@ export function createFrameBuffer({ windowMs, onEvent, setTimeoutImpl = setTimeo
   };
   /** @param {FrameEvent} event */
   const send = (event) => {
-    timer = setTimeoutImpl(() => {
+    timer = setTimeout(() => {
       const next = take();
       if (next) send(next);
     }, windowMs);
