@@ -10,25 +10,34 @@
 // `inert`; wątek = role="log" + aria-busy podczas strumienia; jeden role="status" („Asystent
 // pracuje" / „Odpowiedź gotowa"); Escape zwija i oddaje fokus na przycisk w navbarze/launcher.
 // `html[data-docs-chat]` = tryb panelu (custom.css odsuwa treść docs, gdy jest miejsce).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 
 import styles from "./styles.module.css";
+import answerStyles from "./StreamingAnswer/styles.module.css";
 import { getCopy } from "./i18n";
 import useDocsChat from "./useDocsChat";
 import usePanelDom from "./usePanelDom";
-import ThinkingTrace from "./ThinkingTrace";
-import StreamingAnswer from "./StreamingAnswer";
-import ContextCards from "./ContextCards";
+import StreamingAnswer, { AnswerDots } from "./StreamingAnswer";
 import PromptBar from "./PromptBar";
 import PanelHeader from "./PanelHeader";
 import EmptyState from "./EmptyState";
 import NavbarEntry, { NAVBAR_BUTTON_ID } from "./NavbarEntry";
 import SelectionActions from "./SelectionActions";
+import { createLazyModule, isPending } from "./lib/lazyModule.mjs";
 import { buildSelectionPrompt } from "./lib/selection.mjs";
 import { ChatBubbleIcon } from "./icons";
 import { turnDurationMs } from "@comtegra/docs-chat-client";
+
+// Kod odpowiedzi (większość wagi widgetu) dopiero po otwarciu panelu: czytelnik, który nie otworzy
+// czatu, go nie pobiera. Jeden na stronę, wspólny dla wszystkich tur.
+const PARTS_TIMEOUT_MS = 10_000;
+const partsLoader = createLazyModule(() => import("./answerParts"), PARTS_TIMEOUT_MS);
+// panel otwarty od startu (atrybut ze skryptu w headTags): pobieranie równolegle z hydratacją, nie po niej
+if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-docs-chat")) {
+  partsLoader.load();
+}
 
 /**
  * @param {{ permalink: string|null }} props  permalink aktywnego dokumentu (== metadata.permalink); null poza docs
@@ -85,6 +94,15 @@ export default function DocsChat({ options, permalink }) {
   const autoScrollRef = useRef(true);
   const turnCountRef = useRef(0);
 
+  const parts = useSyncExternalStore(partsLoader.subscribe, partsLoader.getState, partsLoader.getState);
+  const partsPending = isPending(parts);
+  const { ThinkingTrace, ContextCards } = parts.module ?? {};
+  // przywrócona rozmowa czeka na kod w całości, żeby pytania i karty nie odskakiwały, gdy pod nimi
+  // pojawi się tekst; raz pokazany wątek (także przez nowe pytanie) już nie znika
+  const threadShownRef = useRef(false);
+  if (!partsPending || loading) threadShownRef.current = true;
+  const holdThread = turns.length > 0 && !threadShownRef.current;
+
   useEffect(() => {
     const node = chatBodyRef.current;
     if (!node) return;
@@ -99,6 +117,13 @@ export default function DocsChat({ options, permalink }) {
       node.scrollTop = node.scrollHeight;
     }
   }, [turns]);
+  // kod odpowiedzi doszedł: treść urosła bez zmiany `turns`, więc widok ustawiony na dole tam zostaje
+  useEffect(() => {
+    const node = chatBodyRef.current;
+    if (node && turnCountRef.current > 0 && autoScrollRef.current) {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, [parts]);
 
   function handleChatScroll() {
     const node = chatBodyRef.current;
@@ -110,6 +135,11 @@ export default function DocsChat({ options, permalink }) {
   // fokus po otwarciu: launcher znika z DOM, panel jest portalem na końcu <body> — bez tego
   // Tab startuje od początku strony, a Escape na panelu nie działa do pierwszego kliknięcia
   const isPanelOpen = panelMode !== "collapsed";
+  // kolejne otwarcie i kolejne pytanie same ponawiają nieudane pobranie
+  useEffect(() => {
+    if (isPanelOpen) partsLoader.load();
+  }, [isPanelOpen, turns.length]);
+
   useEffect(() => {
     if (!isPanelOpen) return;
     const id = window.requestAnimationFrame(() => inputRef.current?.focus());
@@ -162,6 +192,12 @@ export default function DocsChat({ options, permalink }) {
     }
   }
 
+  async function retryParts() {
+    await partsLoader.load();
+    // udane pobranie usuwa komunikat razem z przyciskiem — fokus nie może przepaść na <body>
+    if (document.activeElement === document.body) inputRef.current?.focus();
+  }
+
   function toggleFullscreen() {
     setPanelMode(panelMode === "fullscreen" ? "expanded" : "fullscreen");
   }
@@ -188,8 +224,11 @@ export default function DocsChat({ options, permalink }) {
 
   usePanelDom(panelMode, hydrated);
 
+  // odpowiedź już przyszła, ale jeszcze nie ma jej czym pokazać — dla czytnika praca nadal trwa
+  const answerHidden = partsPending && !holdThread && Boolean(lastTurn?.turn.answer);
+  const busy = loading || answerHidden;
   // jeden komunikat dla czytnika: praca / gotowa odpowiedź (błąd ogłasza role="alert" w turze)
-  const statusText = loading ? copy.statusWorking : lastTurn && lastTurn.turn.status === "done" ? copy.statusReady : "";
+  const statusText = busy ? copy.statusWorking : lastTurn && lastTurn.turn.status === "done" ? copy.statusReady : "";
 
   const panel = isPanelOpen && (
         <section
@@ -218,7 +257,8 @@ export default function DocsChat({ options, permalink }) {
           <div className={styles.chatBody} ref={chatBodyRef} onScroll={handleChatScroll}>
             {/* role="log" + aria-busy: AT czeka z ogłoszeniem do końca strumienia (kontrakt §4.3);
                 etykieta fazy w osobnym role="status" wyżej */}
-            <div className={styles.thread} role="log" aria-live="polite" aria-busy={loading} aria-label={copy.title}>
+            {/* key: przywrócona rozmowa montuje się razem z regionem, więc czytnik jej nie odczytuje (jak bez czekania) */}
+            <div key={holdThread ? "hold" : "thread"} className={styles.thread} role="log" aria-live="polite" aria-busy={busy} aria-label={copy.title}>
               {backendStatus === "unreachable" && (
                 <div className={`${styles.message} ${styles.assistantMessage}`} role="alert">
                   <p>{copy.unreachable.replace("{host}", options.apiBaseUrl)}</p>
@@ -226,7 +266,8 @@ export default function DocsChat({ options, permalink }) {
               )}
               {!hasConversation && <EmptyState copy={copy} onAsk={(example) => ask(effectiveScope, example)} />}
 
-              {turns.map((entry) => {
+              {holdThread && <AnswerDots />}
+              {!holdThread && turns.map((entry) => {
                 const isLast = entry.id === lastTurnId;
                 const { turn } = entry;
                 const hasReasoning = Boolean(turn.reasoning && turn.reasoning.trim());
@@ -238,7 +279,7 @@ export default function DocsChat({ options, permalink }) {
                       <p>{entry.prompt}</p>
                     </div>
                     <div className={`${styles.message} ${styles.assistantMessage}`}>
-                      <ThinkingTrace
+                      {ThinkingTrace && <ThinkingTrace
                         steps={turn.steps}
                         reasoning={turn.reasoning}
                         status={turn.status}
@@ -246,9 +287,9 @@ export default function DocsChat({ options, permalink }) {
                         durationMs={turnDurationMs(entry)}
                         locale={locale}
                         copy={copy}
-                      />
+                      />}
                       {/* karty źródeł PRZED odpowiedzią (retrieval → odpowiedź) — jak w cgc-web */}
-                      <ContextCards turnId={entry.id} label={copy.sources} sources={turn.sources} />
+                      {ContextCards && <ContextCards turnId={entry.id} label={copy.sources} sources={turn.sources} />}
                       <StreamingAnswer
                         externalLinks={options.externalLinks}
                         turnId={entry.id}
@@ -261,11 +302,21 @@ export default function DocsChat({ options, permalink }) {
                         feedback={turn.traceId ? feedbackByTrace[turn.traceId] : undefined}
                         onFeedback={sendFeedback}
                         onRetry={retryTurn}
+                        parts={parts}
                       />
                     </div>
                   </React.Fragment>
                 );
               })}
+              {!parts.module && parts.failures > 0 && turns.some(({ turn }) => turn.answer) && (
+                <div className={answerStyles.error} role="alert">
+                  {/* key: kolejna nieudana próba ogłasza się od nowa, a przycisk zachowuje fokus */}
+                  <p key={parts.failures}>{copy.partsFailed}</p>
+                  <button type="button" onClick={retryParts} aria-disabled={parts.loading || undefined}>
+                    {copy.partsRetry}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

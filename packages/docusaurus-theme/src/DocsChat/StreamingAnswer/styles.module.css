@@ -13,6 +13,9 @@
 .answer ul:last-child,
 .answer ol:last-child { margin-bottom: 0; }
 
+/* odpowiedź bez formatowania (kod markdownu się nie pobrał): podziały wierszy z treści zostają */
+.plain p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* karetka strumienia — na ostatnim bloku TEKSTOWYM (po tabeli/kodzie/liście nie ma sensu) */
 .streaming > p:last-child::after,
 .streaming > h1:last-child::after,
@@ -191,6 +194,7 @@
   font-weight: 600;
   cursor: pointer;
 }
+.error button[aria-disabled="true"] { cursor: default; opacity: 0.55; }
 
 .stoppedTag {
   display: inline-block;

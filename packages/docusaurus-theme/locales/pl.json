@@ -15,6 +15,8 @@
   "docsChat.error.noContext": "Na tej stronie nie znaleziono wystarczającego kontekstu.",
   "docsChat.error.generic": "Asystent nie może teraz odpowiedzieć.",
   "docsChat.error.unauthorized": "Ta wersja podręcznika nie ma dostępu do asystenta. Odśwież stronę lub skontaktuj się z administratorem.",
+  "docsChat.error.notLoaded": "Nie udało się pobrać części asystenta, dlatego odpowiedzi są bez formatowania i źródeł. Spróbuj ponownie albo odśwież stronę.",
+  "docsChat.error.notLoadedRetry": "Spróbuj ponownie",
   "docsChat.error.timeout": "Asystent zbyt długo nie odpowiadał. Spróbuj ponownie.",
   "docsChat.open": "{assistantName}",
   "docsChat.minimize": "Zwiń",

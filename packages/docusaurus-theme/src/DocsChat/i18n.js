@@ -37,6 +37,12 @@ export function getCopy({ assistantName, examplePrompts = [] }) {
       message: "This copy of the documentation is not authorized to use the assistant. Reload the page or contact your administrator.",
       description: "HTTP 401/403 from the chat API: the site token baked into the build is missing or was rotated",
     }),
+    // kod odpowiedzi się nie pobrał (brak sieci albo karta otwarta sprzed nowego wydania strony)
+    partsFailed: translate({
+      id: "docsChat.error.notLoaded",
+      message: "Part of the assistant did not load, so answers are shown without formatting and sources. Try again or reload the page.",
+    }),
+    partsRetry: translate({ id: "docsChat.error.notLoadedRetry", message: "Try again" }),
     timeoutError: translate({ id: "docsChat.error.timeout", message: "The assistant took too long to respond. Please try again." }),
     open: translate({ id: "docsChat.open", message: "{assistantName}" }),
     minimize: translate({ id: "docsChat.minimize", message: "Minimize" }),
