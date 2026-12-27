@@ -101,14 +101,14 @@ export default function DocsChat({ options, permalink }) {
   if (!partsPending || loading) threadShownRef.current = true;
   const holdThread = turns.length > 0 && !threadShownRef.current;
 
-  // fokus po otwarciu: launcher znika z DOM, panel jest portalem na końcu <body> — bez tego
-  // Tab startuje od początku strony, a Escape na panelu nie działa do pierwszego kliknięcia
   const isPanelOpen = panelMode !== "collapsed";
   // kolejne otwarcie i kolejne pytanie same ponawiają nieudane pobranie
   useEffect(() => {
     if (isPanelOpen) partsLoader.load();
   }, [isPanelOpen, turns.length]);
 
+  // fokus po otwarciu: launcher znika z DOM, panel jest portalem na końcu <body> — bez tego
+  // Tab startuje od początku strony, a Escape na panelu nie działa do pierwszego kliknięcia
   useEffect(() => {
     if (!isPanelOpen) return;
     const id = window.requestAnimationFrame(() => inputRef.current?.focus());
@@ -194,7 +194,9 @@ export default function DocsChat({ options, permalink }) {
   usePanelDom(panelMode, hydrated);
   // !holdThread: przywrócona rozmowa montuje się po dojściu kodu i dopiero wtedy jest za czym iść
   const { bodyRef, threadRef, onScroll, onClick } = useFollowBottom({ turnCount: turns.length, visible: mounted && isPanelOpen && !holdThread, loading });
-  // kod odpowiedzi w drodze (także po „Spróbuj ponownie”): wysokość zmieni jeszcze on, nie czytelnik
+  // kod odpowiedzi w drodze (także po „Spróbuj ponownie”): wysokość zmieni jeszcze on, nie czytelnik.
+  // Stan prosto z loadera, nie z `parts`: klik w „Spróbuj ponownie” dochodzi tu zaraz po load(),
+  // przed kolejnym renderem, więc `parts` jeszcze nie wie, że pobieranie trwa
   const handleBodyClick = () => {
     if (!partsLoader.getState().loading) onClick();
   };

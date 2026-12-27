@@ -1,13 +1,9 @@
-// Odpowiedź asystenta jednej tury — wzorzec BUI „Streaming Text" (plan §7): markdown przez
-// react-markdown (jak dotąd), karetka ::after podczas strumienia, cytowania `[n]` jako chipy
-// (annotateCitations → link `#docs-chat-source-n` → override `a` → chip do karty źródła tej
-// tury), bloki kodu przez @theme/CodeBlock. Niedomknięty fence w strumieniu domyka sam
-// micromark (CommonMark: fence bez zamknięcia trwa do końca dokumentu) — bez własnego skanera.
-// Akcje po zakończeniu: kopiuj, zapytaj ponownie, kciuki (tylko z traceId).
-// React.memo + useDeferredValue: tura zakończona nie rerenderuje się, gdy strumieniuje
-// następna; propsy to prymitywy/stabilne obiekty (kontener daje handlery z useCallback).
-// Sam markdown dochodzi po otwarciu panelu (../answerParts.js): do tego czasu kropki, a gdy pobranie
-// się nie uda — ta sama odpowiedź zwykłym tekstem. Akcje i komunikaty błędów działają zawsze.
+// Odpowiedź asystenta jednej tury: markdown (./MarkdownAnswer.js) z karetką podczas strumienia, a po
+// zakończeniu akcje: kopiuj, zapytaj ponownie, kciuki (tylko z traceId). Markdown dochodzi po otwarciu
+// panelu (../answerParts.js): do tego czasu kropki, a gdy pobranie się nie uda — ta sama odpowiedź
+// zwykłym tekstem. Akcje i komunikaty błędów działają zawsze.
+// React.memo + useDeferredValue: tura zakończona nie rerenderuje się, gdy strumieniuje następna; propsy
+// to prymitywy/stabilne obiekty (kontener daje handlery z useCallback).
 import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import styles from "./styles.module.css";
