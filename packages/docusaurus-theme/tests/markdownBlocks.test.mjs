@@ -27,6 +27,7 @@ const CASES = {
   "niedomknięty blok kodu w liście": "- a\n\n  ```\n  kod\n\ntekst\n\n```\nx\n\ny\n```\n\nz",
   "wcięte ogrodzenie po liście otwiera nowy blok kodu": "- a\n\n  ```\n  x\n\ntekst\n\n  ```\n\nb\n\nc",
   "blok kodu z wcięciem poza listą": "a\n\n  ```\n  x\n\nbez wcięcia\n\n  y\n  ```\n\nb",
+  "lista w cytacie w cytacie": "> > - x\n> >\n>\n\nb",
   "blok kodu w cytacie": "> ```js\n> a\n>\n> b\n> ```\n\ntekst\n\n> ```\n> niedomknięty\n\ntekst\n\n```\nc\n\nd\n```\n\ne",
   "blok kodu w tabulatorach": "1. a\n\n\t```\n\tx\n\nb\n\nc",
   "trzy znaki, które nie otwierają kodu": "``` a`b\n\nc\n\nd ```\n\ne",

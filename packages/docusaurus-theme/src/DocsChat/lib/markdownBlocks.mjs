@@ -11,6 +11,8 @@
 const BLANK = /^[ \t]*$/;
 // także w cytacie; goła liczba na końcu linii to w strumieniu często początek „2."
 const LIST_ITEM = /^(?:>[ \t>]*)?(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|\d{1,9}$)/;
+// pusta linia w cytacie; po niej nie tniemy, bo od dalszego ciągu zależy, czy lista w cytacie jest luźna
+const EMPTY_QUOTE = /^[ \t]*>[ \t>]*$/;
 // niżej: początek linii razem z wcięciem i punktami listy (HTML i definicje — też ze znakami cytatu)
 const FENCE = /^((?:[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t])*)(`{3,}|~{3,})([^]*)$/;
 const HTML = /^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*</;
@@ -27,6 +29,7 @@ export function splitBlocks(text) {
   let end = 0; // koniec ostatniej niepustej linii
   let pos = 0; // początek bieżącej linii
   let started = false; // była już jakaś treść
+  let afterEmptyQuote = false; // ostatnia niepusta linia to EMPTY_QUOTE
   let certain = true; // false → od bieżącego bloku nie tniemy, szukamy już tylko definicji
   /** @type {{ indent: number, mark: string }|null} */
   let fence = null; // otwarty blok kodu
@@ -50,7 +53,7 @@ export function splitBlocks(text) {
           fence = null;
         }
       } else {
-        if (started && pos > end + 1 && /^\S/.test(line) && !LIST_ITEM.test(line)) {
+        if (started && !afterEmptyQuote && pos > end + 1 && /^\S/.test(line) && !LIST_ITEM.test(line)) {
           blocks.push(text.slice(start, end));
           start = pos;
         }
@@ -59,6 +62,7 @@ export function splitBlocks(text) {
         else if (opens) fence = { indent, mark };
       }
       started = true;
+      afterEmptyQuote = EMPTY_QUOTE.test(line);
     }
     if (line) end = pos + line.length;
     pos += line.length + 1;
