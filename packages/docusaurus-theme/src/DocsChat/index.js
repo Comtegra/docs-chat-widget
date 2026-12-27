@@ -19,6 +19,7 @@ import answerStyles from "./StreamingAnswer/styles.module.css";
 import { getCopy } from "./i18n";
 import useDocsChat from "./useDocsChat";
 import usePanelDom from "./usePanelDom";
+import useFollowBottom from "./useFollowBottom";
 import StreamingAnswer, { AnswerDots } from "./StreamingAnswer";
 import PromptBar from "./PromptBar";
 import PanelHeader from "./PanelHeader";
@@ -89,10 +90,7 @@ export default function DocsChat({ options, permalink }) {
   const effectiveScope = pageAvailable ? scope : "all";
 
   const launcherRef = useRef(null);
-  const chatBodyRef = useRef(null);
   const inputRef = useRef(null);
-  const autoScrollRef = useRef(true);
-  const turnCountRef = useRef(0);
 
   const parts = useSyncExternalStore(partsLoader.subscribe, partsLoader.getState, partsLoader.getState);
   const partsPending = isPending(parts);
@@ -102,35 +100,6 @@ export default function DocsChat({ options, permalink }) {
   const threadShownRef = useRef(false);
   if (!partsPending || loading) threadShownRef.current = true;
   const holdThread = turns.length > 0 && !threadShownRef.current;
-
-  useEffect(() => {
-    const node = chatBodyRef.current;
-    if (!node) return;
-    // nowa tura zawsze przewija do dołu; w trakcie streamu podążamy tylko, gdy czytelnik
-    // jest już przy dole — nigdy nie odciągamy go od starszego tekstu
-    const isNewTurn = turns.length !== turnCountRef.current;
-    turnCountRef.current = turns.length;
-    if (isNewTurn) {
-      autoScrollRef.current = true;
-    }
-    if (autoScrollRef.current) {
-      node.scrollTop = node.scrollHeight;
-    }
-  }, [turns]);
-  // kod odpowiedzi doszedł: treść urosła bez zmiany `turns`, więc widok ustawiony na dole tam zostaje
-  useEffect(() => {
-    const node = chatBodyRef.current;
-    if (node && turnCountRef.current > 0 && autoScrollRef.current) {
-      node.scrollTop = node.scrollHeight;
-    }
-  }, [parts]);
-
-  function handleChatScroll() {
-    const node = chatBodyRef.current;
-    if (!node) return;
-    const distanceFromBottom = node.scrollHeight - node.scrollTop - node.clientHeight;
-    autoScrollRef.current = distanceFromBottom < 80;
-  }
 
   // fokus po otwarciu: launcher znika z DOM, panel jest portalem na końcu <body> — bez tego
   // Tab startuje od początku strony, a Escape na panelu nie działa do pierwszego kliknięcia
@@ -223,6 +192,12 @@ export default function DocsChat({ options, permalink }) {
   useEffect(() => setMounted(true), []);
 
   usePanelDom(panelMode, hydrated);
+  // !holdThread: przywrócona rozmowa montuje się po dojściu kodu i dopiero wtedy jest za czym iść
+  const { bodyRef, threadRef, onScroll, onClick } = useFollowBottom({ turnCount: turns.length, visible: mounted && isPanelOpen && !holdThread, loading });
+  // kod odpowiedzi w drodze (także po „Spróbuj ponownie”): wysokość zmieni jeszcze on, nie czytelnik
+  const handleBodyClick = () => {
+    if (!partsLoader.getState().loading) onClick();
+  };
 
   // odpowiedź już przyszła, ale jeszcze nie ma jej czym pokazać — dla czytnika praca nadal trwa
   const answerHidden = partsPending && !holdThread && Boolean(lastTurn?.turn.answer);
@@ -254,11 +229,11 @@ export default function DocsChat({ options, permalink }) {
             onCollapse={collapsePanel}
           />
 
-          <div className={styles.chatBody} ref={chatBodyRef} onScroll={handleChatScroll}>
+          <div className={styles.chatBody} ref={bodyRef} onScroll={onScroll} onClick={handleBodyClick}>
             {/* role="log" + aria-busy: AT czeka z ogłoszeniem do końca strumienia (kontrakt §4.3);
                 etykieta fazy w osobnym role="status" wyżej */}
             {/* key: przywrócona rozmowa montuje się razem z regionem, więc czytnik jej nie odczytuje (jak bez czekania) */}
-            <div key={holdThread ? "hold" : "thread"} className={styles.thread} role="log" aria-live="polite" aria-busy={busy} aria-label={copy.title}>
+            <div ref={threadRef} key={holdThread ? "hold" : "thread"} className={styles.thread} role="log" aria-live="polite" aria-busy={busy} aria-label={copy.title}>
               {backendStatus === "unreachable" && (
                 <div className={`${styles.message} ${styles.assistantMessage}`} role="alert">
                   <p>{copy.unreachable.replace("{host}", options.apiBaseUrl)}</p>

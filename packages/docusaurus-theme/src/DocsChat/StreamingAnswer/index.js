@@ -72,6 +72,7 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
   const answer = useDeferredValue(turn.answer);
   const MarkdownAnswer = parts.module?.MarkdownAnswer;
   const streaming = isRunning && isLast;
+  const isGrowing = isRunning || answer !== turn.answer; // odroczony tekst może dojść już po końcu tury
 
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef(null);
@@ -98,7 +99,7 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
     <>
       {(isAwaiting || (turn.answer && isPending(parts))) && <AnswerDots />}
       {answer && MarkdownAnswer && (
-        <MarkdownAnswer answer={answer} sources={sources} turnId={turnId} copy={copy} streaming={streaming} settled={!isRunning} externalLinks={externalLinks} />
+        <MarkdownAnswer answer={answer} sources={sources} turnId={turnId} copy={copy} streaming={streaming} growing={isGrowing} externalLinks={externalLinks} />
       )}
       {answer && !MarkdownAnswer && !isPending(parts) && (
         <div className={`${styles.answer} ${styles.plain} ${streaming ? styles.streaming : ""}`}>
