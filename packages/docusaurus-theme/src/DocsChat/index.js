@@ -163,7 +163,7 @@ export default function DocsChat({ options, permalink }) {
   useEffect(() => setMounted(true), []);
 
   usePanelDom(panelMode, hydrated);
-  const { bodyRef, threadRef, onScroll } = useFollowBottom({ turnCount: turns.length, visible: mounted && isPanelOpen });
+  const { bodyRef, threadRef, onScroll, onClick } = useFollowBottom({ turnCount: turns.length, visible: mounted && isPanelOpen, loading });
 
   // jeden komunikat dla czytnika: praca / gotowa odpowiedź (błąd ogłasza role="alert" w turze)
   const statusText = loading ? copy.statusWorking : lastTurn && lastTurn.turn.status === "done" ? copy.statusReady : "";
@@ -192,7 +192,7 @@ export default function DocsChat({ options, permalink }) {
             onCollapse={collapsePanel}
           />
 
-          <div className={styles.chatBody} ref={bodyRef} onScroll={onScroll}>
+          <div className={styles.chatBody} ref={bodyRef} onScroll={onScroll} onClick={onClick}>
             {/* role="log" + aria-busy: AT czeka z ogłoszeniem do końca strumienia (kontrakt §4.3);
                 etykieta fazy w osobnym role="status" wyżej */}
             <div ref={threadRef} className={styles.thread} role="log" aria-live="polite" aria-busy={loading} aria-label={copy.title}>

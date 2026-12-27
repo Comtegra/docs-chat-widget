@@ -6,9 +6,9 @@ import { useCallback, useEffect, useRef } from "react";
 import { followsBottom } from "./lib/followBottom.mjs";
 
 /**
- * @param {{ turnCount: number, visible: boolean }} options  `visible` — panel jest w DOM
+ * @param {{ turnCount: number, visible: boolean, loading: boolean }} options  `visible` — panel jest w DOM
  */
-export default function useFollowBottom({ turnCount, visible }) {
+export default function useFollowBottom({ turnCount, visible, loading }) {
   const bodyRef = useRef(null);
   const threadRef = useRef(null);
   const followingRef = useRef(true);
@@ -49,5 +49,11 @@ export default function useFollowBottom({ turnCount, visible }) {
     topRef.current = node.scrollTop;
   }, [setFollowing]);
 
-  return { bodyRef, threadRef, onScroll };
+  // po końcu odpowiedzi wysokość zmienia już tylko czytelnik (rozwija ślad pracy, zawija kod): kliknięty przycisk
+  // ma zostać na miejscu. W trakcie odpowiedzi klik nie przerywa podążania, a nowe pytanie je przywraca
+  const onClick = () => {
+    if (!loading) setFollowing(false);
+  };
+
+  return { bodyRef, threadRef, onScroll, onClick };
 }
