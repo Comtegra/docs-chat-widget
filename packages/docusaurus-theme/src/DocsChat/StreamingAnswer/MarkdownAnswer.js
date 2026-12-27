@@ -15,7 +15,7 @@ const MARKDOWN_PLUGINS = [remarkGfm];
  * Overrides react-markdown dla jednej tury (cytowania potrzebują `turnId` i listy źródeł).
  * @param {{ turnId: string, sources: Array<{ title: string }>, copy: any }} ctx
  */
-export function buildMarkdownComponents({ turnId, sources, copy, settled = true, externalLinks = "allow" }) {
+function buildMarkdownComponents({ turnId, sources, copy, settled, externalLinks }) {
   const focusCard = (n) => (event) => {
     const card = typeof document !== "undefined" ? document.getElementById(sourceCardId(turnId, n)) : null;
     if (!card) return; // brak karty (np. źródła jeszcze nie przyszły) → zwykła nawigacja hash

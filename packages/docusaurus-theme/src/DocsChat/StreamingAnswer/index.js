@@ -12,10 +12,7 @@ import React, { useCallback, useDeferredValue, useEffect, useRef, useState } fro
 
 import styles from "./styles.module.css";
 import { isPending } from "../lib/lazyModule.mjs";
-import { sanitizeMarkdownHref } from "@comtegra/docs-chat-client";
 import { CopyIcon, CheckIcon, RetryIcon, ThumbUpIcon, ThumbDownIcon } from "../icons";
-
-export { sanitizeMarkdownHref };
 
 const COPIED_RESET_MS = 1500;
 
