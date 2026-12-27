@@ -64,7 +64,8 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
   const hasReasoning = Boolean(turn.reasoning && turn.reasoning.trim());
   const isRunning = turn.status === "running";
   // źródła/kroki przyszły, ale ani reasoning, ani treść jeszcze nie — czekamy na pierwszy token
-  const isAwaiting = isRunning && isLast && !hasReasoning && !turn.answer && !errorMessage;
+  // (reasoning pokazuje ślad pracy; gdy jego kodu nie ma, zostają kropki)
+  const isAwaiting = isRunning && isLast && !(hasReasoning && parts.module) && !turn.answer && !errorMessage;
   const sources = turn.sources || [];
 
   // useDeferredValue: przy szybkim strumieniu React może pominąć pośrednie renderowania markdownu
@@ -95,7 +96,7 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
 
   return (
     <>
-      {(isAwaiting || (isPending(parts) && (isRunning || turn.answer))) && <AnswerDots />}
+      {(isAwaiting || (turn.answer && isPending(parts))) && <AnswerDots />}
       {answer && MarkdownAnswer && (
         <MarkdownAnswer answer={answer} sources={sources} turnId={turnId} copy={copy} streaming={streaming} settled={!isRunning} externalLinks={externalLinks} />
       )}
