@@ -5,7 +5,9 @@
   "description": "Minimalny konsument paczek widgetu — smoke build w CI (matrix React/bundler)",
   "scripts": {
     "build": "docusaurus build",
-    "start": "docusaurus start"
+    "start": "docusaurus start",
+    "test:browser": "npm run build && npm run test:browser:built",
+    "test:browser:built": "node --test browser/*.test.mjs"
   },
   "dependencies": {
     "@comtegra/docusaurus-theme-docs-chat": "^0.3.1",
@@ -15,5 +17,8 @@
     "@mdx-js/react": "^3.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

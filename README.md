@@ -16,6 +16,7 @@ Backend nie jest częścią tego repozytorium — paczki rozmawiają z API `docs
 ```bash
 npm ci
 npm test
+npm run test:browser --workspace fixtures/site   # build fixture + test w Google Chrome
 ```
 
 Licencja: Apache-2.0.
