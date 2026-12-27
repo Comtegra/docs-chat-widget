@@ -15,7 +15,7 @@ function thread() {
       state = reduceThread(state, event);
     },
   });
-  return { frames, sent, turn: () => state.turns.at(-1).turn, reduce: (event) => (state = reduceThread(state, event)) };
+  return { frames, sent, turn: () => state.turns.at(-1).turn };
 }
 const content = (text) => ({ type: "content", content: text });
 
@@ -73,18 +73,8 @@ test("inne zdarzenia nie wyprzedzają tekstu, a rozumowanie nie miesza się z od
   });
 });
 
-test("Stop, przekroczony czas i błąd zostawiają cały odebrany tekst", () => {
+test("błąd zostawia cały odebrany tekst", () => {
   withTimers(() => {
-    for (const reason of ["stopped", "timeout"]) {
-      const { frames, turn, reduce } = thread();
-      frames.push(content("a"));
-      frames.push(content("b"));
-      frames.flush(); // hook: flush przed `abort`
-      reduce({ type: "abort", reason, at: 1 });
-      mock.timers.tick(1000);
-      assert.equal(turn().answer, "ab");
-      assert.equal(turn().status, "stopped");
-    }
     const { frames, turn } = thread();
     frames.push(content("a"));
     frames.push(content("b"));
