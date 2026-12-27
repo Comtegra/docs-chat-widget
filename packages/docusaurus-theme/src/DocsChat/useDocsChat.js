@@ -14,6 +14,7 @@ import useIsBrowser from "@docusaurus/useIsBrowser";
 
 import { DocsChatRequestError, SITE_TOKEN_HEADER, streamDocsChat } from "@comtegra/docs-chat-client";
 import { initialThreadState, reduceThread, threadSelectors } from "@comtegra/docs-chat-client";
+import { createFrameBuffer } from "./lib/frameBuffer.mjs";
 import { normalizePanelMode, normalizeScope } from "./lib/preferences.mjs";
 import { createTurnTimers } from "./lib/turnTimers.mjs";
 import { isValidClientId } from "@comtegra/docs-chat-client";
@@ -24,6 +25,8 @@ export const REQUEST_TIMEOUT_MS = 30000;
 // twardy sufit całej tury: backend strumieniujący bez końca nie może trzymać karty w nieskończoność
 export const TURN_TIMEOUT_MS = 300_000;
 const STATUS_PROBE_TIMEOUT_MS = 3000;
+// tekst odpowiedzi odświeża się co tyle, a nie co ramkę strumienia
+const TEXT_WINDOW_MS = 80;
 
 function loadStoredChatState(key) {
   if (typeof window === "undefined" || !key) {
@@ -116,6 +119,8 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
     timersRef.current?.clear();
     timersRef.current = null;
   };
+  // tekst bieżącej tury czekający na wysłanie do reducera — lib/frameBuffer.mjs
+  const framesRef = useRef(null);
 
   // odtworzenie z sessionStorage (raz, po montażu — przeładowanie strony lub remont na /search)
   useEffect(() => {
@@ -154,7 +159,9 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
     () => () => {
       clearTimer();
       controllerRef.current?.abort();
-      const current = threadRef.current;
+      controllerRef.current = null; // ramka odczytana tuż przed przerwaniem nie uruchomi już timera
+      const unsent = framesRef.current?.take();
+      const current = unsent ? reduceThread(threadRef.current, unsent) : threadRef.current;
       if (threadSelectors.loading(current)) {
         const stopped = reduceThread(current, { type: "abort", reason: "stopped", at: Date.now() });
         // bieżące wartości przez refy — domknięcie efektu z [] trzymałoby stan z pierwszego renderu
@@ -171,6 +178,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
 
   const stop = useCallback(() => {
     if (!controllerRef.current) return;
+    framesRef.current?.flush();
     controllerRef.current.abort();
     controllerRef.current = null;
     clearTimer();
@@ -218,8 +226,10 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
       // zdarzenia TEGO pytania przez `emit`: po Stop/timeout spóźnione kontynuacje nie mogą już
       // nic wstrzyknąć (kontrakt hooka jak w cgc-web useCgcChat)
       const isCurrent = () => controllerRef.current === controller;
+      const frames = createFrameBuffer({ windowMs: TEXT_WINDOW_MS, onEvent: dispatch });
+      framesRef.current = frames;
       const emit = (event) => {
-        if (isCurrent()) dispatch(event);
+        if (isCurrent()) frames.push(event);
       };
 
       // timeout nieaktywności (zerowany każdym chunkiem) + twardy limit całej tury → abort + notice "timeout"
@@ -229,6 +239,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
         turnMs: TURN_TIMEOUT_MS,
         onTimeout: () => {
           if (controllerRef.current !== controller) return;
+          frames.flush();
           controllerRef.current = null;
           controller.abort();
           dispatch({ type: "abort", reason: "timeout", at: Date.now() });
@@ -269,6 +280,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
         // timer tylko dla bieżącego żądania — nowszego nie wolno rozbroić
         if (controllerRef.current === controller) {
           clearTimer();
+          frames.flush();
           controllerRef.current = null;
         }
       }
