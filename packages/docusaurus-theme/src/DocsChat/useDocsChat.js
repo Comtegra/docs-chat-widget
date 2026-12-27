@@ -280,7 +280,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
         // timer tylko dla bieżącego żądania — nowszego nie wolno rozbroić
         if (controllerRef.current === controller) {
           clearTimer();
-          frames.flush();
+          frames.flush(); // tekst przysłany po `done` czekałby na okno i trafił do następnego pytania
           controllerRef.current = null;
         }
       }

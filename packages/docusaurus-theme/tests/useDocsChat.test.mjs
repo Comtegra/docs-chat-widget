@@ -29,6 +29,7 @@ beforeEach(() => {
     const write = (event) => controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
     requests.push({
       send: (...texts) => act(async () => texts.forEach((content) => write({ type: "content", content }))),
+      done: () => act(async () => write({ type: "done" })),
       close: () => act(async () => controller.close()),
     });
     return { ok: true, body };
@@ -77,6 +78,19 @@ test("przekroczony czas i zerwany strumień zostawiają cały odebrany tekst", a
   await tick(40);
   assert.equal(lastTurn(result).answer, `${".".repeat(15)}koniec`);
   assert.equal(lastTurn(result).notice, "timeout");
+  await unmount();
+});
+
+test("tekst przysłany po `done` nie trafia do następnego pytania", async () => {
+  const { result, unmount } = await renderHook(useDocsChat, OPTIONS);
+  await act(async () => void result.current.ask("all", "pierwsze"));
+  await requests[0].send("a");
+  await requests[0].done();
+  await requests[0].send("po końcu");
+  await requests[0].close();
+  await act(async () => void result.current.ask("all", "drugie"));
+  await tick(1000);
+  assert.deepEqual(result.current.turns.map(({ turn }) => turn.answer), ["a", ""]);
   await unmount();
 });
 
