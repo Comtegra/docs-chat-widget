@@ -207,7 +207,8 @@
   flex-direction: column;
   gap: 1.15rem;
 }
-.message { min-width: 0; }
+/* Własny kontekst nakładania: odświeżenie ostatniej tury nie przelicza warstw wszystkich starszych. */
+.message { min-width: 0; isolation: isolate; }
 .message p:last-child { margin-bottom: 0; }
 .userMessage {
   align-self: flex-end;
