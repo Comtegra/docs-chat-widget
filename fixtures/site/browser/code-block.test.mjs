@@ -1,46 +1,13 @@
-// Test w przeglądarce na zbudowanej stronie-fixture (najpierw `npm run build`): odpowiedź z blokami
-// kodu nie może zabrać panelu. Bez serwerów: pliki z build/ podaje przechwytywanie żądań,
-// a API czatu to podmieniony `fetch`, którego strumieniem steruje test.
-// Przeglądarka: zainstalowany Google Chrome albo CHROME_PATH.
+// Odpowiedź z blokami kodu nie może zabrać panelu (test w przeglądarce, patrz site.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright-core";
 
-const BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "build");
-const SITE = "https://fixture.invalid";
-const PANEL = "#docs-chat-panel";
+import { PANEL, SITE, openSite } from "./site.mjs";
 
 const LONG_LINE = `curl -sS https://example.com/api ${"--header 'X-Example: value' ".repeat(12)}`.trim();
 const BLOCKS = [`echo start\n${LONG_LINE}`, "zwykły tekst bez języka", "cgc compute list", "const a = 1;\nconst b = 2;"];
 const FIRST = `Przykłady:\n\n\`\`\`bash\n${BLOCKS[0]}\n\`\`\`\n\n\`\`\`\n${BLOCKS[1]}\n\`\`\`\n\n\`\`\`\n${BLOCKS[2]}\n\`\`\`\n\n\`\`\`js\nconst a = 1;\n`;
 const REST = "const b = 2;\n```\n\nKoniec odpowiedzi.";
-
-function fakeApi() {
-  const realFetch = window.fetch;
-  window.fetch = (input, init) => {
-    const url = String(input?.url ?? input);
-    if (!url.startsWith("https://ask.example.com/")) return realFetch(input, init);
-    if (url.endsWith("/status")) return Promise.resolve(new Response('{"ok":true}'));
-    const encoder = new TextEncoder();
-    const body = new ReadableStream({
-      start(controller) {
-        window.__send = (frame) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`));
-        window.__end = () => controller.close();
-      },
-    });
-    return Promise.resolve(new Response(body, { headers: { "content-type": "text/event-stream" } }));
-  };
-}
-
-function fromBuild(route) {
-  const url = new URL(route.request().url());
-  let file = path.join(BUILD, decodeURIComponent(url.pathname));
-  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
-  return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
-}
 
 // kontrast tekstu bloku do najbliższego nieprzezroczystego tła (WCAG)
 function contrast(code) {
@@ -64,15 +31,7 @@ function contrast(code) {
 }
 
 test("odpowiedź z blokami kodu zostaje w panelu, w jasnym i ciemnym motywie", async (t) => {
-  assert.ok(fs.existsSync(path.join(BUILD, "index.html")), "brak fixtures/site/build — najpierw npm run build");
-  const executablePath = process.env.CHROME_PATH;
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
-  t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
-  context.setDefaultTimeout(15_000);
-  await context.route(`${SITE}/**`, fromBuild);
-  await context.addInitScript(fakeApi);
-  const page = await context.newPage();
+  const page = await openSite(t, { permissions: ["clipboard-read", "clipboard-write"] });
   const errors = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(String(error)));

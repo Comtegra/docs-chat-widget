@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { followsBottom } from "./lib/followBottom.mjs";
 
 /**
- * @param {{ turnCount: number, visible: boolean, loading: boolean }} options  `visible` — panel jest w DOM
+ * @param {{ turnCount: number, visible: boolean, loading: boolean }} options  `visible` — wątek rozmowy jest w DOM
  */
 export default function useFollowBottom({ turnCount, visible, loading }) {
   const bodyRef = useRef(null);

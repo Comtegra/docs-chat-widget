@@ -1,134 +1,27 @@
-// Odpowiedź asystenta jednej tury — wzorzec BUI „Streaming Text" (plan §7): markdown przez
-// react-markdown (jak dotąd), karetka ::after podczas strumienia, cytowania `[n]` jako chipy
-// (annotateCitations → link `#docs-chat-source-n` → override `a` → chip do karty źródła tej
-// tury), bloki kodu przez @theme/CodeBlock. Niedomknięty fence w strumieniu domyka sam
-// micromark (CommonMark: fence bez zamknięcia trwa do końca dokumentu) — bez własnego skanera.
-// Akcje po zakończeniu: kopiuj, zapytaj ponownie, kciuki (tylko z traceId).
-// React.memo + useDeferredValue: tura zakończona nie rerenderuje się, gdy strumieniuje
-// następna; propsy to prymitywy/stabilne obiekty (kontener daje handlery z useCallback).
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+// Odpowiedź asystenta jednej tury: markdown (./MarkdownAnswer.js) z karetką podczas strumienia, a po
+// zakończeniu akcje: kopiuj, zapytaj ponownie, kciuki (tylko z traceId). Markdown dochodzi po otwarciu
+// panelu (../answerParts.js): do tego czasu kropki, a gdy pobranie się nie uda — ta sama odpowiedź
+// zwykłym tekstem. Akcje i komunikaty błędów działają zawsze.
+// React.memo + useDeferredValue: tura zakończona nie rerenderuje się, gdy strumieniuje następna; propsy
+// to prymitywy/stabilne obiekty (kontener daje handlery z useCallback).
+import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import styles from "./styles.module.css";
-import CodeBlock from "./CodeBlock";
-import { splitBlocks } from "../lib/markdownBlocks.mjs";
-import { annotateCitations, citationNumberFromHref, sanitizeMarkdownHref, sourceCardId } from "@comtegra/docs-chat-client";
+import { isPending } from "../lib/lazyModule.mjs";
 import { CopyIcon, CheckIcon, RetryIcon, ThumbUpIcon, ThumbDownIcon } from "../icons";
 
-export { sanitizeMarkdownHref };
-
-const MARKDOWN_PLUGINS = [remarkGfm];
 const COPIED_RESET_MS = 1500;
 
-/**
- * Overrides react-markdown dla jednej tury (cytowania potrzebują `turnId` i listy źródeł).
- * @param {{ turnId: string, sources: Array<{ title: string }>, copy: any }} ctx
- */
-export function buildMarkdownComponents({ turnId, sources, copy, settled = true, externalLinks = "allow" }) {
-  const focusCard = (n) => (event) => {
-    const card = typeof document !== "undefined" ? document.getElementById(sourceCardId(turnId, n)) : null;
-    if (!card) return; // brak karty (np. źródła jeszcze nie przyszły) → zwykła nawigacja hash
-    event.preventDefault();
-    card.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    card.focus({ preventScroll: true });
-  };
-
-  return {
-    a({ href, children, node, ...props }) {
-      const n = citationNumberFromHref(href);
-      if (n && sources && n <= sources.length) {
-        const title = sources[n - 1]?.title || "";
-        return (
-          <a
-            href={`#${sourceCardId(turnId, n)}`}
-            className={styles.cite}
-            aria-label={`${copy.citation.replace("{n}", String(n))}${title ? `: ${title}` : ""}`}
-            title={title || undefined}
-            onClick={focusCard(n)}
-          >
-            {n}
-          </a>
-        );
-      }
-
-      const safeHref = sanitizeMarkdownHref(href);
-      if (!safeHref) {
-        return <span {...props}>{children}</span>;
-      }
-      const isExternal = /^https?:\/\//i.test(safeHref) || /^mailto:/i.test(safeHref);
-      if (isExternal && externalLinks === "text") {
-        // polityka "text": link spoza strony jako tekst z widocznym celem — treść indeksu (indirect
-        // prompt injection) nie może podsunąć klikalnego phishingu; użytkownik widzi dokąd prowadził
-        let target = safeHref;
-        try {
-          target = /^mailto:/i.test(safeHref) ? safeHref : new URL(safeHref).host;
-        } catch {
-          // zostaje pełny href
-        }
-        return (
-          <span {...props}>
-            {children} <span>({target})</span>
-          </span>
-        );
-      }
-      return (
-        <a href={safeHref} target={isExternal ? "_blank" : undefined} rel={isExternal ? "noreferrer" : undefined} {...props}>
-          {children}
-        </a>
-      );
-    },
-    pre({ children }) {
-      return <CodeBlock proposalLabel={copy.startingProposal} settled={settled}>{children}</CodeBlock>;
-    },
-    // obrazki z odpowiedzi modelu: tylko alt jako tekst (żaden zdalny host nie dostaje żądania)
-    img({ alt }) {
-      return alt ? <span>{alt}</span> : null;
-    },
-    table({ children }) {
-      return (
-        <div className={styles.tableScroll}>
-          <table>{children}</table>
-        </div>
-      );
-    },
-  };
+/** kropki oczekiwania: na pierwszy token albo na kod, który pokaże odpowiedź */
+export function AnswerDots() {
+  return (
+    <span className={styles.dots} aria-hidden="true">
+      <span />
+      <span />
+      <span />
+    </span>
+  );
 }
-
-// memo: w strumieniu zmienia się tekst tylko ostatniego bloku, więc tylko on jest parsowany od nowa
-const MarkdownBlock = React.memo(function MarkdownBlock({ text, components, remarkRehypeOptions }) {
-  return (
-    <Markdown remarkPlugins={MARKDOWN_PLUGINS} remarkRehypeOptions={remarkRehypeOptions} components={components} urlTransform={sanitizeMarkdownHref}>
-      {text}
-    </Markdown>
-  );
-});
-
-/**
- * @param {{ content: string, streaming?: boolean, components: any, liveComponents?: any, turnId: string }} props
- *   liveComponents — dla ostatniego bloku, dopóki rośnie (`settled: false`)
- */
-export const MarkdownAnswer = React.memo(function MarkdownAnswer({ content, streaming = false, components, liveComponents = components, turnId }) {
-  // przypisy GFM: unikalne id per tura (domyślne `user-content-fn-1` powtarzałoby się w wątku)
-  const remarkRehypeOptions = useMemo(() => ({ clobberPrefix: `${turnId}-` }), [turnId]);
-  if (!content || !content.trim()) {
-    return null;
-  }
-  return (
-    <div className={`${styles.answer} ${streaming ? styles.streaming : ""}`}>
-      {splitBlocks(content).map((text, index, blocks) => (
-        <React.Fragment key={index}>
-          {index > 0 && "\n"}
-          <MarkdownBlock
-            text={text}
-            components={index === blocks.length - 1 ? liveComponents : components}
-            remarkRehypeOptions={remarkRehypeOptions}
-          />
-        </React.Fragment>
-      ))}
-    </div>
-  );
-});
 
 // notice z reducera (kontrakt §4.2) → tekst dla użytkownika (no_context zależy od zakresu)
 export function errorMessageFor(copy, notice, scope = "all") {
@@ -156,26 +49,22 @@ export function errorMessageFor(copy, notice, scope = "all") {
  *   onFeedback: (traceId: string, value: 1|-1) => void,
  *   onRetry: (scope: "page"|"all", prompt: string) => void,
  *   externalLinks?: "allow"|"text",
+ *   parts: import("../lib/lazyModule.mjs").LazyModuleState<typeof import("../answerParts")>,
  * }} props
  */
-function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, feedback, onFeedback, onRetry, externalLinks = "allow" }) {
+function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, feedback, onFeedback, onRetry, externalLinks = "allow", parts }) {
   const errorMessage = errorMessageFor(copy, turn.notice, scope);
   const hasReasoning = Boolean(turn.reasoning && turn.reasoning.trim());
   const isRunning = turn.status === "running";
   // źródła/kroki przyszły, ale ani reasoning, ani treść jeszcze nie — czekamy na pierwszy token
-  const isAwaiting = isRunning && isLast && !hasReasoning && !turn.answer && !errorMessage;
+  // (reasoning pokazuje ślad pracy; gdy jego kodu nie ma, zostają kropki)
+  const isAwaiting = isRunning && isLast && !(hasReasoning && parts.module) && !turn.answer && !errorMessage;
   const sources = turn.sources || [];
 
-  // `settled` (blok już nie rośnie) → CodeBlock montuje blok motywu na nowo, żeby jego przycisk zawijania
-  // zmierzył pełną szerokość kodu (motyw mierzy tylko przy montażu i resize okna); w strumieniu rośnie
-  // tylko ostatni blok odpowiedzi, więc wcześniejsze są gotowe od razu, a koniec tury ich nie rusza
-  const [components, liveComponents] = useMemo(
-    () => [true, false].map((settled) => buildMarkdownComponents({ turnId, sources, copy, settled, externalLinks })),
-    [turnId, sources, copy, externalLinks]
-  );
   // useDeferredValue: przy szybkim strumieniu React może pominąć pośrednie renderowania markdownu
   const answer = useDeferredValue(turn.answer);
-  const rendered = useMemo(() => annotateCitations(answer, sources.length), [answer, sources.length]);
+  const MarkdownAnswer = parts.module?.MarkdownAnswer;
+  const streaming = isRunning && isLast;
   const isGrowing = isRunning || answer !== turn.answer; // odroczony tekst może dojść już po końcu tury
 
   const [copied, setCopied] = useState(false);
@@ -201,14 +90,15 @@ function StreamingAnswer({ turnId, turn, prompt, scope, isLast, loading, copy, f
 
   return (
     <>
-      {isAwaiting && (
-        <span className={styles.dots} aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
+      {(isAwaiting || (turn.answer && isPending(parts))) && <AnswerDots />}
+      {answer && MarkdownAnswer && (
+        <MarkdownAnswer answer={answer} sources={sources} turnId={turnId} copy={copy} streaming={streaming} growing={isGrowing} externalLinks={externalLinks} />
       )}
-      {answer && <MarkdownAnswer content={rendered} streaming={isRunning && isLast} components={components} liveComponents={isGrowing ? liveComponents : components} turnId={turnId} />}
+      {answer && !MarkdownAnswer && !isPending(parts) && (
+        <div className={`${styles.answer} ${styles.plain} ${streaming ? styles.streaming : ""}`}>
+          <p>{answer}</p>
+        </div>
+      )}
       {turn.status === "stopped" && !turn.notice && <span className={styles.stoppedTag}>{copy.stopped}</span>}
       {errorMessage && (
         <div className={styles.error} role="alert">
