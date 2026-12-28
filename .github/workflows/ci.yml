@@ -84,3 +84,6 @@ jobs:
           grep -q "docs-chat-navbar-item" fixtures/site/build/index.html
           # panel w SSG HTML = DocsChat naprawdę zamontowany przez wrap Root (nie tylko lifecycle)
           grep -q "docs-chat-panel" fixtures/site/build/index.html
+      # odpowiedź z blokiem kodu w Chrome z obrazu ubuntu-latest, na zbudowanej stronie
+      - name: Browser test
+        run: npm run test:browser:built --workspace fixtures/site
