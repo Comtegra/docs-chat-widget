@@ -42,5 +42,5 @@ export function createFrameBuffer({ windowMs, onEvent }) {
     else if (timer) pending = { type: event.type, content: (pending?.content ?? "") + event.content };
     else send(event);
   };
-  return { push, flush, take };
+  return { push, flush, take, peek: () => pending };
 }
