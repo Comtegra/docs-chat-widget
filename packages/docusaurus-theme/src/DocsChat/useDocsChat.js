@@ -9,7 +9,7 @@
 // Persystencja: od 1b panel żyje przez całą nawigację (wrap Root), więc wystarczy
 // sessionStorage (przeżycie przeładowania i remontu na /search); modułowa migawka z czasów
 // montażu per strona została usunięta. Utrwalamy tylko zakończone tury i bez `reasoning`.
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import useIsBrowser from "@docusaurus/useIsBrowser";
 
 import { DocsChatRequestError, SITE_TOKEN_HEADER, streamDocsChat } from "@comtegra/docs-chat-client";
@@ -88,7 +88,14 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
   const clientIdKey = storageKeys?.clientId;
   // nagłówki auth dla czatu i feedbacku; sonda /status jest publiczna (bez tokena, bez preflightu)
   const authHeaders = siteToken ? { [SITE_TOKEN_HEADER]: siteToken } : {};
-  const [thread, dispatch] = useReducer(reduceThread, initialThreadState);
+  // pagehide może nadejść między odebraniem ramki a renderem Reacta.
+  // Aktualizujemy migawkę synchronicznie, także dla pierwszej ramki i zdarzenia done.
+  const threadRef = useRef(initialThreadState);
+  const [thread, setThread] = useState(initialThreadState);
+  const dispatch = useCallback((event) => {
+    threadRef.current = reduceThread(threadRef.current, event);
+    setThread(threadRef.current);
+  }, []);
   // SSR i pierwszy render klienta zawsze z domyślnymi wartościami (brak niezgodności hydratacji);
   // odtworzenie z sessionStorage w efekcie po montażu
   const [prompt, setPrompt] = useState("");
@@ -108,8 +115,6 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
   scopeRef.current = scope;
   const panelModeRef = useRef(panelMode);
   panelModeRef.current = panelMode;
-  const threadRef = useRef(thread);
-  threadRef.current = thread;
 
   const loading = threadSelectors.loading(thread);
 
@@ -153,28 +158,33 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, thread, loading]);
 
-  // odmontowanie (np. pełna nawigacja przez link karty): przerwij żądanie i utrwal turę w toku
-  // jako zatrzymaną — pytanie nie znika z historii
-  useEffect(
-    () => () => {
+  // Przeładowanie strony nie musi odmontować Reacta. Przy pagehide strona może też
+  // trafić do bfcache i wrócić, więc zatrzymujemy tylko kopię, nie strumień ani bufor.
+  useEffect(() => {
+    const saveSnapshot = () => {
+      if (!threadRef.current.turns.length) return;
+      const unsent = framesRef.current?.peek();
+      const current = unsent ? reduceThread(threadRef.current, unsent) : threadRef.current;
+      const snapshot = threadSelectors.loading(current)
+        ? reduceThread(current, { type: "abort", reason: "stopped", at: Date.now() })
+        : current;
+      writePersistedChatState(snapshotKey, {
+        panelMode: panelModeRef.current,
+        scope: scopeRef.current,
+        prompt: promptRef.current,
+        turns: threadSelectors.persistable(snapshot),
+      });
+    };
+    window.addEventListener("pagehide", saveSnapshot);
+    return () => {
+      window.removeEventListener("pagehide", saveSnapshot);
+      if (threadSelectors.loading(threadRef.current)) saveSnapshot();
       clearTimer();
       controllerRef.current?.abort();
-      controllerRef.current = null; // ramka odczytana tuż przed przerwaniem nie uruchomi już timera
-      const unsent = framesRef.current?.take();
-      const current = unsent ? reduceThread(threadRef.current, unsent) : threadRef.current;
-      if (threadSelectors.loading(current)) {
-        const stopped = reduceThread(current, { type: "abort", reason: "stopped", at: Date.now() });
-        // bieżące wartości przez refy — domknięcie efektu z [] trzymałoby stan z pierwszego renderu
-        writePersistedChatState(snapshotKey, {
-          panelMode: panelModeRef.current,
-          scope: scopeRef.current,
-          prompt: promptRef.current,
-          turns: threadSelectors.persistable(stopped),
-        });
-      }
-    },
-    []
-  );
+      controllerRef.current = null;
+      framesRef.current?.take();
+    };
+  }, []);
 
   const stop = useCallback(() => {
     if (!controllerRef.current) return;
@@ -217,7 +227,10 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
       }
       // zakres żądania ≠ preferencja: `ask` nie zapisuje `scope` (poza docs pytanie idzie z „all",
       // a preferencja „ta strona" ma przetrwać) — zmienia ją tylko użytkownik (ScopeSwitch, retry-all)
-      if (fromComposer) setPrompt("");
+      if (fromComposer) {
+        promptRef.current = "";
+        setPrompt("");
+      }
 
       const controller = new AbortController();
       controllerRef.current = controller;

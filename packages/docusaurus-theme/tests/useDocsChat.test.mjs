@@ -103,3 +103,43 @@ test("odmontowanie zapisuje turę razem z tekstem, który czekał na odświeżen
   assert.equal(turn.answer, "abc");
   assert.equal(turn.status, "stopped");
 });
+
+test("pagehide utrwala także bufor i nie gubi tekstu po powrocie z pamięci przeglądarki", async () => {
+  const { result, storage, unmount } = await renderHook(useDocsChat, OPTIONS);
+  await act(async () => void result.current.ask("page", "pytanie"));
+  await requests[0].send("a", "b", "c");
+  window.dispatchEvent(new Event("pagehide"));
+  const [saved] = JSON.parse(storage.get("s")).turns;
+  assert.equal(saved.prompt, "pytanie");
+  assert.equal(saved.scope, "page");
+  assert.equal(saved.turn.answer, "abc");
+  assert.equal(saved.turn.status, "stopped");
+
+  await requests[0].send("d");
+  await requests[0].done();
+  await requests[0].close();
+  assert.equal(lastTurn(result).answer, "abcd");
+  assert.equal(lastTurn(result).status, "done");
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(JSON.parse(storage.get("s")).turns[0].turn.status, "done");
+  await unmount();
+});
+
+test("pagehide między wysłaniem pytania a renderem i po wyczyszczeniu rozmowy", async () => {
+  const { result, storage, unmount } = await renderHook(useDocsChat, OPTIONS);
+  await act(async () => result.current.setPrompt("wysłane"));
+  await act(async () => {
+    void result.current.ask("all");
+    window.dispatchEvent(new Event("pagehide"));
+    const { turns: [{ turn }], prompt } = JSON.parse(storage.get("s"));
+    assert.equal(prompt, "");
+    assert.equal(turn.prompt, "wysłane");
+    assert.equal(turn.status, "stopped");
+  });
+  await act(async () => {
+    result.current.clearConversation();
+    window.dispatchEvent(new Event("pagehide"));
+    assert.equal(storage.has("s"), false);
+  });
+  await unmount();
+});
