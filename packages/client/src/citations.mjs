@@ -46,37 +46,48 @@ function codeMask(text) {
 }
 
 /**
- * Czy `[n]` na pozycji `index` stoi w kontekście, w którym zamiana na link zepsułaby markdown:
- *  - referencja `[tekst][1]` (poprzedza `]`) albo link/definicja `[1](url)` / `[1][id]` / `[1]: url`
- *  - wewnątrz tekstu linku/altu obrazka: nieparzysty `[` wcześniej w tej linii (`[Guide [1]](/x)`)
- *  - wewnątrz celu linku `](…)` albo w URL-u pisanym wprost (token z `://` lub `www.`)
+ * Dopasowania przychodzą od lewej do prawej. Czytamy każdy znak prefiksu tylko raz,
+ * żeby długa linia z wieloma [n] nie wymagała ponownego skanowania od początku.
  * @param {string} text
- * @param {number} index      początek dopasowania `[n]`
- * @param {number} matchEnd   koniec dopasowania
  */
-function isUnsafeCitationContext(text, index, matchEnd) {
-  const next = text[matchEnd];
-  if (next === ":" || next === "(") return true;
-  // `[1][2]` (sąsiednie cytowania) jest OK; `[1][ref]` / `[tekst][1]` (referencje) — nie
-  if (next === "[" && !/^\[\d{1,3}\]/.test(text.slice(matchEnd))) return true;
-  const lineStart = text.lastIndexOf("\n", index - 1) + 1;
-  const before = text.slice(lineStart, index);
-  if (before.endsWith("]") && !/\[\d{1,3}\]$/.test(before)) return true;
-  // nieparzyste `[` przed dopasowaniem = jesteśmy w tekście linku/alt
+function createCitationContext(text) {
+  let cursor = 0;
   let depth = 0;
-  for (const ch of before) {
-    if (ch === "[") depth += 1;
-    else if (ch === "]" && depth > 0) depth -= 1;
-  }
-  if (depth > 0) return true;
-  // w celu linku: ostatnie `](` bez domykającego `)`
-  const dest = before.lastIndexOf("](");
-  if (dest !== -1 && before.indexOf(")", dest) === -1) return true;
-  // w URL-u pisanym wprost
-  const tokenStart = before.search(/\S+$/);
-  const token = tokenStart === -1 ? "" : before.slice(tokenStart);
-  if (/:\/\/|^www\./i.test(token)) return true;
-  return false;
+  let inDestination = false;
+  let inUrl = false;
+  let tokenStart = 0;
+
+  /**
+   * @param {number} index     początek dopasowania `[n]`
+   * @param {number} matchEnd  koniec dopasowania
+   */
+  return function isUnsafeCitationContext(index, matchEnd) {
+    for (; cursor < index; cursor++) {
+      const ch = text[cursor];
+      if (ch === "\n") {
+        depth = 0;
+        inDestination = false;
+      } else if (ch === "[") depth++;
+      else if (ch === "]" && depth > 0) depth--;
+      else if (ch === "(" && text[cursor - 1] === "]") inDestination = true;
+      else if (ch === ")") inDestination = false;
+
+      // URL pisany wprost: dowolne :// w słowie albo www. na jego początku.
+      if (/\s/.test(ch)) {
+        tokenStart = cursor + 1;
+        inUrl = false;
+      } else if (ch === ":" && text.startsWith("://", cursor)) {
+        inUrl = true;
+      }
+    }
+    if (depth > 0 || inDestination || inUrl || /^www\./i.test(text.slice(tokenStart, tokenStart + 4))) return true;
+
+    const next = text[matchEnd];
+    if (next === ":" || next === "(") return true;
+    // [1][2] to sąsiednie cytowania, [1][ref] i [tekst][1] to referencje.
+    if (next === "[" && !/^\[\d{1,3}\]/.test(text.slice(matchEnd, matchEnd + 5))) return true;
+    return text[index - 1] === "]" && !/\[\d{1,3}\]$/.test(text.slice(Math.max(0, index - 5), index));
+  };
 }
 
 /**
@@ -93,6 +104,7 @@ export function parseCitations(text, sourceCount) {
     return [{ type: "text", value: text }];
   }
   const mask = codeMask(text);
+  const isUnsafeCitationContext = createCitationContext(text);
   /** @type {CitationSegment[]} */
   const out = [];
   let last = 0;
@@ -101,7 +113,7 @@ export function parseCitations(text, sourceCount) {
   while ((m = CITE.exec(text))) {
     const n = Number(m[1]);
     const matchEnd = m.index + m[0].length;
-    if (mask[m.index] || n < 1 || n > max || isUnsafeCitationContext(text, m.index, matchEnd)) {
+    if (mask[m.index] || n < 1 || n > max || isUnsafeCitationContext(m.index, matchEnd)) {
       continue;
     }
     if (m.index > last) {

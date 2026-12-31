@@ -155,6 +155,26 @@ test("annotateCitations never corrupts markdown structure : indented/quoted fenc
   assert.equal(annotateCitations("See https://x/y then [1].", 1), "See https://x/y then [1](#docs-chat-source-1).");
 });
 
+test("parseCitations: long links keep their context until the correct boundary", () => {
+  const part = "a".repeat(20_000);
+  for (const prefix of ["https://", "WWW.", "[label ", "[x](/"]) {
+    assert.deepEqual(citedSourceNumbers(`${prefix}${part}[1]\n[2]`, 2), [2], prefix);
+  }
+  assert.deepEqual(citedSourceNumbers(`[label ${part}[1]](foo[1]) [2] https://${part}[1]\t[3]`, 3), [2, 3]);
+});
+
+test("parseCitations: dense citations and long words do not stall the page", () => {
+  const line = "[1]".repeat(20_000);
+  const word = "a".repeat(60_000);
+  const start = performance.now();
+  const segments = parseCitations(`${line}\n${word} [2]`, 2);
+  const elapsed = performance.now() - start;
+  assert.equal(segments.length, 20_002);
+  assert.deepEqual(segments.at(-1), { type: "cite", n: 2 });
+  // Duży zapas dla CI. Wielokrotne czytanie początku wiersza zajmowało sekundy.
+  assert.ok(elapsed < 1000, `parsing took ${elapsed} ms`);
+});
+
 test("citationNumberFromHref / sourceCardId round trip", () => {
   assert.equal(CITATION_HREF_PREFIX, "#docs-chat-source-");
   assert.equal(citationNumberFromHref("#docs-chat-source-3"), 3);
