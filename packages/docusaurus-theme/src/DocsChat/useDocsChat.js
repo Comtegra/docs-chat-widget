@@ -91,6 +91,9 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
   // pagehide może nadejść między odebraniem ramki a renderem Reacta.
   // Aktualizujemy migawkę synchronicznie, także dla pierwszej ramki i zdarzenia done.
   const threadRef = useRef(initialThreadState);
+  // Przy odmontowaniu zapisujemy też Stop/done sprzed renderu, ale nie nadpisujemy
+  // migawki podczas odtwarzania rozmowy (podwójny montaż w StrictMode).
+  const hasAskedRef = useRef(false);
   const [thread, setThread] = useState(initialThreadState);
   const dispatch = useCallback((event) => {
     threadRef.current = reduceThread(threadRef.current, event);
@@ -178,7 +181,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
     window.addEventListener("pagehide", saveSnapshot);
     return () => {
       window.removeEventListener("pagehide", saveSnapshot);
-      if (threadSelectors.loading(threadRef.current)) saveSnapshot();
+      if (hasAskedRef.current) saveSnapshot();
       clearTimer();
       controllerRef.current?.abort();
       controllerRef.current = null;
@@ -265,6 +268,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
       };
 
       const startedAt = Date.now();
+      hasAskedRef.current = true;
       dispatch({ type: "start", id: `turn-${startedAt}`, prompt: trimmedPrompt, scope: targetScope, at: startedAt });
       timers.start();
 
@@ -333,6 +337,7 @@ export default function useDocsChat({ apiUrl, feedbackUrl, statusUrl, locale, pa
     if (controllerRef.current) {
       stop();
     }
+    hasAskedRef.current = false;
     dispatch({ type: "clear" });
     setPrompt("");
     clearPersistedChatState(snapshotKey);

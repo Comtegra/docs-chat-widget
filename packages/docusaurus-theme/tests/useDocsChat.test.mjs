@@ -143,3 +143,29 @@ test("pagehide między wysłaniem pytania a renderem i po wyczyszczeniu rozmowy"
   });
   await unmount();
 });
+
+test("Stop + odmontowanie w tej samej kolejce", async () => {
+  const { result, storage, unmount } = await renderHook(useDocsChat, OPTIONS);
+  await act(async () => void result.current.ask("all", "pytanie"));
+  await requests[0].send("a", "b", "c");
+  await act(async () => {
+    result.current.stop();
+    await unmount();
+  });
+  const [last] = JSON.parse(storage.get("s")).turns;
+  assert.equal(last?.turn?.answer, "abc");
+  assert.equal(last?.turn?.status, "stopped");
+});
+
+test("odmontowanie tuż po done utrwala zakończoną odpowiedź przed renderem", async () => {
+  const { result, storage, unmount } = await renderHook(useDocsChat, OPTIONS);
+  await act(async () => void result.current.ask("all", "pytanie"));
+  await requests[0].send("a", "b", "c");
+  await act(async () => {
+    await requests[0].done();
+    await unmount();
+  });
+  const [last] = JSON.parse(storage.get("s")).turns;
+  assert.equal(last?.turn.answer, "abc");
+  assert.equal(last?.turn.status, "done");
+});
